@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{self, BufRead, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 /// Reads a JSONL file incrementally by tracking byte offset.
 /// Only reads new data appended since the last read.
@@ -75,7 +76,7 @@ pub struct DiscoveredSession {
 ///
 /// Only `.jsonl` files directly inside project subdirectories are considered
 /// (sub-agent files live in deeper subdirectories and are intentionally skipped).
-pub fn discover_sessions(projects_dir: &Path) -> Vec<DiscoveredSession> {
+pub fn discover_sessions(projects_dir: &Path, max_age: Duration) -> Vec<DiscoveredSession> {
     let mut sessions = Vec::new();
 
     let entries = match fs::read_dir(projects_dir) {
@@ -107,6 +108,17 @@ pub fn discover_sessions(projects_dir: &Path) -> Vec<DiscoveredSession> {
                 continue;
             }
             if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+
+            // Skip files older than max_age. On metadata/mtime errors, include the file.
+            let dominated_by_age = file_entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|mtime| SystemTime::now().duration_since(mtime).ok())
+                .is_some_and(|age| age > max_age);
+            if dominated_by_age {
                 continue;
             }
 
@@ -210,7 +222,7 @@ mod tests {
         .unwrap();
         fs::write(project_dir.join("notes.txt"), "not a session").unwrap();
 
-        let sessions = discover_sessions(dir.path());
+        let sessions = discover_sessions(dir.path(), Duration::from_secs(3600));
         assert_eq!(sessions.len(), 2);
 
         // All discovered sessions should have .jsonl paths
@@ -237,7 +249,7 @@ mod tests {
         )
         .unwrap();
 
-        let sessions = discover_sessions(dir.path());
+        let sessions = discover_sessions(dir.path(), Duration::from_secs(3600));
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].project_name, "my-app");
     }

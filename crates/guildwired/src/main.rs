@@ -31,6 +31,10 @@ struct Cli {
     /// Polling interval in milliseconds
     #[arg(long, default_value = "1000")]
     poll_ms: u64,
+
+    /// Maximum age (in hours) for discovered JSONL sessions
+    #[arg(long, default_value = "24")]
+    max_session_age_hours: u64,
 }
 
 fn default_claude_home() -> String {
@@ -62,8 +66,9 @@ async fn main() {
     // Spawn the watcher loop.
     let watcher_state = state.clone();
     let poll_ms = cli.poll_ms;
+    let max_session_age = std::time::Duration::from_secs(cli.max_session_age_hours * 3600);
     tokio::spawn(async move {
-        watcher_loop(watcher_state, projects_dir, poll_ms).await;
+        watcher_loop(watcher_state, projects_dir, poll_ms, max_session_age).await;
     });
 
     // Build axum router.
@@ -83,12 +88,12 @@ async fn main() {
         .expect("server error");
 }
 
-async fn watcher_loop(state: Arc<DaemonState>, projects_dir: PathBuf, poll_ms: u64) {
+async fn watcher_loop(state: Arc<DaemonState>, projects_dir: PathBuf, poll_ms: u64, max_session_age: std::time::Duration) {
     let mut readers: HashMap<String, IncrementalReader> = HashMap::new();
     let mut known_sessions: HashMap<String, ()> = HashMap::new();
 
     loop {
-        let discovered = discover_sessions(&projects_dir);
+        let discovered = discover_sessions(&projects_dir, max_session_age);
 
         // Build a set of currently discovered session IDs.
         let mut current_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
