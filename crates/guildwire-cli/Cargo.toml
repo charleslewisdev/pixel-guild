@@ -1,0 +1,18 @@
+[package]
+name = "guildwire-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "guildwire-cli"
+path = "src/main.rs"
+
+[dependencies]
+guildwire = { path = "../guildwire" }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tokio-tungstenite = { workspace = true }
+futures-util = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+clap = { workspace = true }
